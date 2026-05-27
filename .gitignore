@@ -1,0 +1,45 @@
+# Virtual environments
+.venv/
+.venv_gpu/
+.env/
+venv/
+env/
+
+# Python cache
+__pycache__/
+*.pyc
+*.pyo
+*.pyd
+
+# Jupyter Notebook
+.ipynb_checkpoints/
+
+# Node.js
+node_modules/
+
+# Datasets and Large Files
+data/
+Mri data/
+*.csv
+
+# Models
+models/
+*.pth
+*.pt
+*.h5
+*.pickle
+*.pkl
+
+# Outputs and Logs
+outputs/
+*_log.txt
+*.log
+temp_nb.json
+training_err.txt
+
+# Presentations & Temporary assets
+*.pptx
+
+# OS generated files
+.DS_Store
+Thumbs.db

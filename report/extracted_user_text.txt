@@ -1,0 +1,369 @@
+Multi-Task Deep Learning for Skin Lesion Analysis:
+Simultaneous Classification, Breslow Depth Regression,
+AJCC Staging, and Duration Estimation
+
+ABSTRACT
+We built a Deep Learning system that simultaneously classifies seven classes of skin lesions, estimates Breslow thickness, determines AJCC T-stage, and categorizes lesion duration using one dermoscopic image. Our system is a multi-task model that uses an EfficientNet-B0 structure, a shared 512D projection, and four task-specific output heads. We trained the model using four publicly available dermoscope image datasets, and used the Focal, Huber, and MixUp, CutMix, and a WeightedRandom Sampler to address the 58:1 class imbalance. The effect of embeddings was investigated using Monte Carlo Dropout by conducting 20 inferences to assess the system's uncertainty. A noteworthy aspect of our model is our use of the Breslow thickness Clinical Guidelines' Breslow Growth-rate tables to create lesion duration labels, and thus substituting the need for duration annotations. Our model yielded a classification AUC, macro F1, Breslow MAE, and duration MAE of 0.882, 0.321, 0.481 mm, and 6.7 months respectively, on the EMB dataset. The results of the Fitzpatrick Skin Type (FST) skin fairness analysis indicated that the model performed better on light skin (based on FST classification I and II, average F1=0.142) compared to skin classification FST III and IV of moderate (based on FST classification III and IV, average F1=0.000). We expect the results of our model to improve with integration calibration post-hoc methods
+beyond the use of simpler temperature scaling post-hoc methods to address the measures of the Expected Calibration Error ECE=0.234.
+
+I. Introduction
+
+More than five million cases of skin cancer, the most prevalent cancer in the United States, are reported every year. Access to early diagnosis of skin cancer, including melanoma, can significantly improve healthcare outcomes. For instance, the five-year rate of survival for Stage I melanoma is approximately 97%, while for Stage IV, it is about 23%. Dermoscopy, which is the use of polarized light imaging of skin lesions, can improve the accuracy of telling the difference in skin lesions. Additionally, the performance of deep convolutional neural networks (CNNs) in dermoscopic image classification was almost equal to that of top dermatologists.
+
+Even with the progress made, there is still one main challenge – single task prediction. Currently, the vast majority of dermoscopic AI tools are limited to predicting lesion type with no regard to the melanoma's depth of dermal invasion, its stage, or duration. Breslow thickness, AJCC T, and duration of lesion play the biggest role in determining potential outcomes of a patient and the course of treatment. These variables currently require a clinician to use a combination of multiple techniques, including invasive biopsy and extended evaluation.
+
+A second unaddressed problem is algorithmic fairness: most
+published dermoscopy models are trained predominantly on light-skin
+images and perform substantially worse on patients with darker skin
+tones.
+
+This paper provides three contributions:
+1. A novel system, and the first, to the author's knowledge, in the scientific literature, that combines lesions by type, Breslow depth, AJCC stage, and growth duration from one dermoscopic image.
+2. A label-engineering technique that gets continuous duration labels from melanoma growth rates, which allows the supervised duration regression to proceed without the presence of any time records.
+3. An integrated FST fairness analysis as a main evaluation dimension rather than as a post facto assessment.
+
+
+II. Related Work
+
+A. Evaluation of Dermoscopic Images
+The viability of dermoscopy through transfer learning was shown by Esteva et al. as they reached dermatologist level performance when using CNN and Inception v3 pre-trained with ImageNet. With ISIC 2018, the evaluation of multi-class, seven-category tasks was done through a shared dataset using HAM10000 and evaluated 159 different teams, highlighting the imbalance concerning the classification. Heavy augmentation was used by Kassem et al. in 2019 to face the challenge of eight class tasks. With regard to the various models of EfficientNet in multi-scale transfer learning, Mahbod et al. showed that efficient Net-B0 was competitive, showed accuracy, and value.
+
+
+B. Benchmark Datasets
+Tschandl et al. created HAM10000, the first multi-class dermoscopy benchmark. Rotemberg et al. developed the ISIC 2020 collection, with patient-level metadata and 33,126 images. Groh et al. presented Fitzpatrick17k, a dataset for skin-tone fairness across 114 skin disease categories.
+
+C. Multi-Task Learning
+Caruana demonstrated that joint training of tasks with common representations can be viewed as an implicit regularization. Ruder examined deep MTL networks and
+identified hard and soft parameter sharing as the leading predictor of relational task benefit.
+
+D. Uncertainty and Calibration
+Gal and Ghahramani showed that employing dropout during the inference phase can be considered as Bayesian inference in a Gaussian process, offering insight into epistemic uncertainty estimation. Guo et al. argued that modern neural networks tend to be overconfident, and proposed temperature scaling as an easy post-hoc solution.
+
+E. Fairness in Dermatology AI
+Daneshjou et al. reported 27-36 percentage point losses in AUC when benchmarked against the DDI dataset as compared to the ISIC dataset. Groh et al. showed that dark-skin performance improves with modest additions of FST-balanced training data.
+
+III. Datasets and Data Preparation
+
+A. Data Sources
+
+Four publicly accessible collections are utilized in a synergized manner:
+
+HAM10000 (10,015 Images)
+
+EMB Warsaw (856 Images)
+
+MRA-MIDAS Stanford (1,015 Images)
+
+UQ Longitudinal Brisbane (1,401 Images)
+
+HAM10000 features 10,015 images spanning 7 categories. An example of
+
+an imbalance would be in the case of categories, where
+
+melanocytic nevi (nv) totaled 6,705 images and
+
+vascular lesions (vasc) were counted
+
+as 142, resulting in a category imbalance of
+
+approximately 47:1.
+
+856 melanoma cases from EMB Warsaw, with
+
+recorded Breslow thickness, ascribed to
+
+the ground truth for depth-regression and
+
+duration-regression tasks.
+
+MRA-MIDAS (Stanford) incorporates 1,015
+
+dermoscopic photos with expert
+
+Fitzpatrick skin type (FST) annotations and are
+
+solely utilized in the fairness analysis.
+
+Out of the total, 87% FST I–II (light skin) and 1% FST V–VI.
+
+UQ Longitudinal (Brisbane) includes 1,401 images from
+
+multiple clinic visits. The training time
+
+the metadata CSV files were
+
+not found, the temporal attention module
+
+had to train solely on single image
+
+sequences for this run, and to/from
+
+duration labels the EMB Breslow
+
+estimates.
+
+B. Label Engineering for Duration Regression
+
+No openly shared dermoscopy datasets have
+
+lesion age. A continuous duration
+
+label, will be derived from the Breslow
+
+thickness. The clinically established
+
+average melanoma vertical growth rate
+
+is 0.5 mm/year (Balch et al):
+
+t = min( (d_Breslow / 0.5) x 12, 120)
+
+where t is duration in months and 120 months (10 years) is the
+
+max clinically appropriate extrapolation. A +/- 30%
+
+band is added to account for inter-patient
+
+biological variability.
+
+The AJCC T-stage boundaries (T1: 1 mm, T2: 2 mm, T3: 4 mm) are used as reference markers and are shown here. These label-engineering techniques, to the best of our knowledge, are new in the art of dermoscopy artificial intelligence.
+
+C. Preprocessing and Augmentation
+
+All images are resized to 224x224 pixels for the training portion. Training augmentation entails/consists of horizontal and vertical flips, rotation of images between -20 and 20 degrees, colour jitter, and Albumentation based transformations. MixUp and CutMix are each implemented in 15% of the training batches and are used for additional regularization.
+
+To counter the 58:1 global imbalance ratio across the four datasets, a WeightedRandomSampler samples examples from the minority class in proportion to their inverse class frequency.
+
+
+IV. Methodology
+
+A. Network Architecture
+
+The model employs a hard-parameter-sharing MTL design. With an EfficientNet-B0 backbone (5.3 M parameters, ImageNet pretrained), the model extracts a 1,280-dimensional feature vector from the input 224x224 image. It utilizes a shared projection block composed of BatchNorm -> Dropout(0.35) -> FC(512) -> GELU -> BatchNorm, which condenses the vector into a 512-dimensional task-shared representation. Each head reads this representation exactly once per forward pass.
+
+From this shared representation, four task-specific heads were derived:
+
+Classification head: FC(512->7), softmax. Predicts one out of seven lesion types in the pathology dataset of HAM10000.
+
+Breslow regression head: FC(512->1), Softplus. Predicts the tumor depth in mm; Softplus restricts the output to positive values.
+
+AJCC T-stage head: FC(512->5), softmax. Predicts the T-stage of the tumor as T0--T4.
+
+Duration regression head: FC(512->1), Softplus. Predicts the growth duration in months.
+
+A fifth TemporalAttentionModule encapsulates the backbone for sequential inputs. It consists of a 2-layer, 4-head Transformer encoder applied over ordered sequences of clinic visit images.
+
+B. Loss Function Design
+
+The composite training loss was a weighted sum, presented as:
+
+L = 2.0 L_cls + 1.0 L_breslow + 1.0 L_stage + 0.5 L_dur
+
+Classification is weighted the most to preserve the diagnostic signal. Each of the components is described as follows:
+
+Classification: Focal Loss was utilized with gamma=2 and class-proportional alpha weights. The modulating factor (1−pt)γ was employed to adjust the class composition, composed of class weights, such that it reduces the contribution of sort and focuses learning on hard minority samples.
+
+Breslow and Duration regression: Huber Loss with delta=1, and delta=6, respectively. The Huber Loss is less sensitive to large errors where it focuses on the Long-tailed distribution of Breslow measurements.
+
+AJCC staging - Standard categorical cross-entropy; T-stage labels are determined based on Breslow thresholds.
+
+C. Training Protocol
+
+All systems employed an AMD Radeon RX 9070 XT GPU through DirectML.
+
+We employed AdamW with a 2-epoch linear warm-up followed by
+
+cosine learning rate decay.
+
+Our early stopping routine used patience 6 to monitor a combined
+
+validation score consisting of macro F1 and stage macro F1.
+
+To test hollistic
+
+To test holistically, we used TTA to average predictions across
+
+8 flipped/rotated copies of each test image.
+
+D. Uncertainty Quantification
+
+Epistemic uncertainty, caused by a lack of knowledge, was
+
+quantified by inference with Monte Carlo Dropout. We did
+
+this by keeping dropout active and performing 20 stochastic
+
+forward passes.
+
+We propose the category of cancelled uncertainty caused by a lack of ambiguity and contextual understanding. Interestingly enough, the relatively
+
+high variance of the classification distribution and the relatively
+
+high variance of the duration predictions tend to indicate lack of understanding and the high variance of the classification predictions tends to display lack of ambiguity.
+
+Ambiguous cases were flagged for
+
+clinical review.
+
+E. Post-Hoc Calibration
+
+We aim to calibrate by optimising a scalar temperature T on the validation set to minimise negative log-likelihood. We demonstrated the relationship empirically as: p = softmax(z/T).
+
+For 15 equally-spaced confidence levels within a prediction, we examine the expected variation as the primary measure of calibration adequacy.
+
+
+V. Experiments and Results
+
+A. Classification Performance
+
+Validation macro F1 scores reach a peak of 0.687 in epoch 6.
+
+Classification AUC of 0.882 demonstrates the model's ability
+
+to rank lesion types while efficiently distributing
+
+representational capacity across five tasks. A macro F1 score of 0.321
+
+is below the single-task baseline of V1 (0.502), which i
+
+saccepted since the shared
+
+backbone must provide for four additional objectives.
+
+The bootstrapped 95% confidence interval [0.288, 0.349]
+
+supports the conclusion that this F1 is significantly greater
+
+than random guessing.
+
+B. Regression Results
+
+Breslow MAE of 0.481 mm relates to mm depth
+
+prediction ---around five sheets of paper thickness ---
+
+absence of any physical biopsy. A Duration MAE
+
+of 6.7 months creates accurately clinically useful estimates for lesions
+
+observed for a short period. Both scatter plots illustrate
+
+the model estimates the trend well, but
+
+biases towards extreme prediction values.
+
+C. Skin Tone Fairness Analysis
+
+Performance FST I--II (n=184)
+
+shows macro F1=0.142, and FST III--IV (n=18) exhibited
+
+macro F1=0.000 in all categories. Class FST V--VI received exclusion
+
+as the count was insufficient (n<5). These observations correlate
+
+with existing studies:
+
+Daneshjou et al. and Groh et al. have reported collapses
+
+of performance for the underrepresented skin tones in
+
+the publications. The key factor is the MRA-MIDAS training
+
+distribution demonstrating that 87% of the images
+
+provide FST I--II skin, while only FST III--IV contributes
+
+1.7% of the images.
+
+D. Uncertainty Quantification
+
+The mean entropy sorted prediction
+
+over the test objects yields H=1.282 nats after 20
+
+average Monte Carlo MC Dropout instances, which evenly-distributed
+
+uncertainty matches the model's macro F1.
+
+The mean duration standard deviation within passes is
+
+sigma=0.189 months, showing there is reasonable confidence
+
+in the duration estimates of well-represented lesion
+
+types.
+
+E. Calibration Analysis
+
+The posterior temperature scaling aligned with
+
+the upper limit of the interval, T_opt=9.999, and did not
+
+decrease ECE from the initial value of 0.234.
+
+Crossing the threshold suggests a single affine logit
+
+re-scaling is not sufficient. In the spirit of
+
+Guo et al., the authors of the present manuscript
+
+advocate for the assessment of Platt scaling
+
+or isotonic regression, which provide
+
+flexible less constrained-fit surfaces.
+
+In the case of ECE=0.234, the model is
+
+correct 57% of the time. This model is
+
+considered overconfident and demonstrates poor
+
+performance. Hence, changes are required
+
+before the model is used in clinical
+
+practice.
+
+
+VI. Discussion
+
+Multi-task trade-off.
+
+The classification F1 drops from 0.502 (V1 single-task) to 0.321 (V2 five-task), a decrease of 0.181. This is the expected effect of the cost of compressing all features of the five tasks into one 512-dimensional feature of the single-task. However, it is important to consider that simultaneously, V2 provides interpretable clinical estimations of tumour depth, cancer stage, and lesion age. V1 does not provide this feature. The single clinical test component of the multiple forward passes provides aclinically actionable utility and therefore represents a clinically significant trade-off.
+
+Fairness.
+
+The results on FST III--IV (n=18) should be viewed in a broader context, as the results are quite poor. The test set is too small to compute per-class metrics. The situation is worse because not a single correct prediction has been made in all 18 cases. The most interesting observation is the fact that an 87% / 1.7% FST I--II / FST III--IV training split has resulted in a gap in the representation. The gap is not explained, and it reflects the correct prediction.
+
+Daneshjou et al. demonstrated that the representation gap is mostly closed by hundreds of additional dark-skin images. The DDI and the Fitzpatrick17k datasets are excellent examples of additional datasets suggested for the study.
+
+Calibration.
+
+The ECE of 0.234 is substantially larger than the acceptable normative threshold of 0.05. The temperature hyperparameter T, has nearly fully reached the search boundary, indicating that the logit distributions are concentrated and cannot be changed by a single scalar. Improving this may be feasible by substituting a state of isotonic regression or a Dirichlet calibrator. The design and engineering of these substitute states should be prioritized.
+
+Duration label quality.
+
+Breslow-to-duration conversion in Eq.(1) is a biologically grounded but imperfect proxy. The +/-30% band captures, but does not fully account, this variation. Melanoma growth rates have been proven to vary across patients, anatomical sites, and histological subtypes. With proper methodologies, future efforts, especially with the UQ Brisbane longitudinal records, may present the potential to further improve and introspect the accuracy of duration.
+
+
+VII. Conclusion and Future Work
+
+We designed a unified dermoscopy AI system that predicts lesion type, Breslow thickness, AJCC T-stage, and growth duration for a single image.
+
+Future work includes:
+
+(1) using isotonic regression instead of temperature scaling to reduce ECE to below 0.05
+
+(2) using DDI dataset and Fitzpatrick17k to close FST fairness gap
+
+(3) restoring UQ Longitudinal metadata CSVs for true temporal supervision
+
+(4) exploring task-weighting methods, GradNorm or
+
+uncertainty-weighting, to regain
+
+classification F1 score without hurting regression accuracy
+
+(5) improving probability estimates using Platt scaling or Dirichlet calibration.
